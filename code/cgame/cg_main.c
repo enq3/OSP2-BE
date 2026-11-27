@@ -87,7 +87,7 @@ itemInfo_t          cg_items[MAX_ITEMS];
 
 
 vmCvar_t           osp_client;
-vmCvar_t           cg_xName;
+vmCvar_t           cg_beName;
 vmCvar_t           osp_hidden;
 vmCvar_t           osp_debug;
 vmCvar_t           cg_autoswitch;
@@ -672,7 +672,7 @@ cgFontIndices_t cgFontIndices;
 cvarTable_t cvarTable[] =
 {
 	{ &osp_client, "osp_client", XSTRINGIFY(OSP_CLIENT), CVAR_USERINFO | CVAR_ROM },
-	{ &cg_xName, "x_name", "", CVAR_USERINFO | CVAR_ARCHIVE },
+	{ &cg_beName, "be_name", "", CVAR_USERINFO | CVAR_ARCHIVE },
 	{ &osp_hidden, "osp_print_issues", "0", CVAR_ARCHIVE },
 	{ &osp_debug, "osp_debug", "0", CVAR_ARCHIVE },
 	{ &cg_autoswitch, "cg_autoswitch", "1", CVAR_ARCHIVE },
@@ -2762,8 +2762,8 @@ const char* CG_ConfigString(int index)
 =================
 CG_ConfigStringName
 
-Player name from a CS_PLAYERS configstring: prefers the extended "xn" name
-(xq3osp servers, sourced from the client's x_name userinfo key, up to 512 chars)
+Player name from a CS_PLAYERS configstring: prefers the extended "bn" name
+(xq3osp servers, sourced from the client's be_name userinfo key, up to 512 chars)
 and falls back to the legacy "n" key on plain servers.
 =================
 */
@@ -2771,16 +2771,216 @@ const char* CG_ConfigStringName(const char* info)
 {
 	const char* v;
 
-	/* plain servers never send "xn": skip the extra info scan (per-frame callers) */
-	if (cgs.serverHasXName)
+	/* plain servers never send "bn": skip the extra info scan (per-frame callers) */
+	if (cgs.serverHasBEName)
 	{
-		v = Info_ValueForKey(info, "xn");
+		v = Info_ValueForKey(info, "bn");
 		if (v[0])
 		{
 			return v;
 		}
 	}
 	return Info_ValueForKey(info, "n");
+}
+
+#define BENAME_SYNC_CHARS  32  // readable characters kept in the "name" cvar: the classic name limit
+
+/*
+=================
+CG_BENameIsHex
+=================
+*/
+static qboolean CG_BENameIsHex(int c)
+{
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+/*
+=================
+CG_BENameCharLen
+
+Byte length of the readable character at s: its whole UTF-8 sequence, or 1
+when s does not start a valid one
+=================
+*/
+static int CG_BENameCharLen(const char* s)
+{
+	if ((s[0] & 0xE0) == 0xC0)
+	{
+		return ((s[1] & 0xC0) == 0x80) ? 2 : 1;
+	}
+	if ((s[0] & 0xF0) == 0xE0)
+	{
+		return ((s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) ? 3 : 1;
+	}
+	if ((s[0] & 0xF8) == 0xF0)
+	{
+		return ((s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80 && (s[3] & 0xC0) == 0x80) ? 4 : 1;
+	}
+	return 1;
+}
+
+/*
+=================
+CG_BENamePlain
+
+Copies the readable characters of in (at most BENAME_SYNC_CHARS, a multi-byte
+UTF-8 character is never split) without the colour codes: a name means the
+same in "name" and in "be_name", they differ in length only. A readable
+caret is written escaped: the result is a colour-coded string.
+=================
+*/
+static void CG_BENamePlain(const char* in, char* out, int outSize)
+{
+	int i, o, chars, len;
+
+	i = o = chars = 0;
+	while (in[i] && chars < BENAME_SYNC_CHARS)
+	{
+		if (in[i] == '^' && in[i + 1])
+		{
+			if ((in[i + 1] == 'x' || in[i + 1] == 'X') &&
+				CG_BENameIsHex(in[i + 2]) && CG_BENameIsHex(in[i + 3]) && CG_BENameIsHex(in[i + 4]) &&
+				CG_BENameIsHex(in[i + 5]) && CG_BENameIsHex(in[i + 6]) && CG_BENameIsHex(in[i + 7]))
+			{
+				i += 8;                 // hex colour code
+				continue;
+			}
+			if (in[i + 1] != '^')
+			{
+				i += 2;                 // any other colour code
+				continue;
+			}
+			// ^^ is an escaped caret: one readable character
+		}
+		if (in[i] == '^')
+		{
+			// written escaped, also when it trails the string alone
+			if (o + 2 > outSize - 1)
+			{
+				break;
+			}
+			out[o++] = '^';
+			out[o++] = '^';
+			i += in[i + 1] ? 2 : 1;
+			chars++;
+			continue;
+		}
+		len = CG_BENameCharLen(in + i);
+		if (o + len > outSize - 1)
+		{
+			break;                      // the character does not fit whole
+		}
+		memcpy(out + o, in + i, len);
+		o += len;
+		i += len;
+		chars++;
+	}
+	out[o] = 0;
+}
+
+/*
+=================
+CG_SyncBEName
+
+"be_name" is the long name. While it is set, the legacy "name" shows its
+readable text: that is what the engine's own listings (status) and the
+menus still show, and a "name" set on this client (console, menu) becomes
+the be_name as it is, codes included. An empty be_name means "off": then
+"name" is the name, on its own and as it was set (legacy behaviour), and
+setting it does not wake be_name up. When be_name is cleared, "name" goes
+back to the last value set on this client, codes included. be_name wins
+when both change in the same frame.
+=================
+*/
+void CG_SyncBEName(void)
+{
+	// be_name is read whole: a cut inside a hex code would leak its digits as text
+	static char lastBEName[MAX_STRING_CHARS];
+	static char lastName[MAX_CVAR_VALUE_STRING];
+	static char written[MAX_CVAR_VALUE_STRING];   // written into "name" here, not read back yet
+	static char setName[MAX_CVAR_VALUE_STRING];    // the last "name" set on this client, codes included
+	static qboolean started = qfalse;
+	char beName[MAX_STRING_CHARS];
+	char name[MAX_CVAR_VALUE_STRING];
+	char readable[BENAME_SYNC_CHARS * 4 + 1];
+	const char* want;
+	qboolean beChanged, nChanged, wasSet;
+
+	trap_Cvar_VariableStringBuffer("be_name", beName, sizeof(beName));
+	trap_Cvar_VariableStringBuffer("name", name, sizeof(name));
+
+	beChanged = strcmp(lastBEName, beName) != 0;
+	nChanged = strcmp(lastName, name) != 0;
+	wasSet = lastBEName[0] != 0;
+	Q_strncpyz(lastBEName, beName, sizeof(lastBEName));
+	Q_strncpyz(lastName, name, sizeof(lastName));
+
+	if (!started)
+	{
+		started = qtrue;
+		nChanged = qfalse;                           // what the config brought is not a typed name
+		Q_strncpyz(setName, name, sizeof(setName));  // ...but it is what "name" falls back to
+	}
+
+	if (beChanged)
+	{
+		want = "";
+		written[0] = 0;
+		if (beName[0])
+		{
+			// be_name is the name now: "name" shows its readable text
+			CG_BENamePlain(beName, readable, sizeof(readable));
+			want = readable;
+		}
+		else if (wasSet)
+		{
+			// be_name was cleared: the name set on this client is the name again
+			want = setName;
+		}
+		if (want[0] && strcmp(name, want))
+		{
+			trap_Cvar_Set("name", want);
+			Q_strncpyz(written, want, sizeof(written));
+		}
+		return;
+	}
+	if (!nChanged)
+	{
+		return;
+	}
+	if (written[0])
+	{
+		int echo = !strcmp(name, written);
+
+		written[0] = 0;
+		if (echo)
+		{
+			return;               // our own write into "name" came back
+		}
+	}
+
+	// "name" was set on this client (console, menu): it stays what was set, codes
+	// included. With a be_name it is the be_name now, as it is; without one "name"
+	// is the name (legacy)
+	Q_strncpyz(setName, name, sizeof(setName));
+	if (beName[0])
+	{
+		if (strcmp(beName, name))
+		{
+			trap_Cvar_Set("be_name", name);
+		}
+		else
+		{
+			// it is the be_name already: "name" goes back to showing its readable text
+			CG_BENamePlain(beName, readable, sizeof(readable));
+			if (readable[0] && strcmp(name, readable))
+			{
+				trap_Cvar_Set("name", readable);
+				Q_strncpyz(written, readable, sizeof(written));
+			}
+		}
+	}
 }
 
 //==================================================================
