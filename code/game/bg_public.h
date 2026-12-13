@@ -171,6 +171,7 @@ extern "C" {
 #define CG_BE_AUTOJUMP          (1 << 17) // 131072
 #define CG_BE_HITBOX            (1 << 18) // 262144
 #define CG_BE_KILLCAM           (1 << 19) // 524288
+#define CG_BE_FX                (1 << 20) // 1048576 - scripted effects (cg_fx)
 
 /* CS 889 (CS_OSP2BE_TOURNEY_RESTRICTIONS) */
 #define OSP2BE_TOURNEY_MODE_FPS_LOCK              (1 << 0) // 1 - com_maxfps 125/250, locked during match

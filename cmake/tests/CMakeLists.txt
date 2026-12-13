@@ -26,6 +26,7 @@ set(SHUD_DOC_SOURCES
 set(SOURCES_TESTS
     ${SOURCE_DIR}/tests/test_beui_shud_doc.cxx
     ${SOURCE_DIR}/tests/test_cg_customloc.cxx
+    ${SOURCE_DIR}/tests/test_cg_fx.cxx
     ${SOURCE_DIR}/tests/test_cg_gibs.cxx
     ${SOURCE_DIR}/tests/test_cg_killcam_ring.cxx
     ${SOURCE_DIR}/tests/test_cg_osputil_colorparser.cxx

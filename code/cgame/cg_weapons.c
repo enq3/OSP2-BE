@@ -22,9 +22,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // cg_weapons.c -- events and effects dealing with weapons
 #include "cg_local.h"
+#include "fx.h"
 #include "../game/bg_local.h"
 
 static qboolean CG_PlasmaColorFromCvars(int owner, vec4_t color);
+
+/* whose bubbles a shot leaves: the one who shot it, when that is an entity */
+#define CG_BUBBLE_KEY(num) ((num) >= 0 && (num) < MAX_GENTITIES ? &cg_entities[num] : NULL)
 
 
 /* Double-shoot filter state (inlined from CG_IsDoubleShoot) */
@@ -441,6 +445,12 @@ void CG_RailTrail(clientInfo_t* ci, vec3_t start, vec3_t end)
 	int    i, j, skip;
 	localEntity_t* le;
 	refEntity_t*   re;
+
+	/* the beam is a script's when there is one */
+	if (FX_Rail(ci, start, end))
+	{
+		return;
+	}
 
 	if (cg_altRail.integer == 1)
 	{
@@ -966,7 +976,7 @@ static void CG_RocketTrail(centity_t* ent, const weaponInfo_t* wi)
 	{
 		if (contents & lastContents & CONTENTS_WATER)
 		{
-			CG_BubbleTrail(lastPos, origin, 8);
+			CG_BubbleTrail(lastPos, origin, 8, ent);
 		}
 		return;
 	}
@@ -2341,6 +2351,29 @@ void CG_LightningBolt(centity_t* cent, float* origin)
 		VectorMA(muzzlePoint, LIGHTNING_RANGE, forward, endPoint);
 		CG_Trace(&trace, muzzlePoint, vec3_origin, vec3_origin, endPoint, cent->currentState.number, MASK_SHOT);
 
+		/* The shaft is a script's when there is one: it draws the beam, and what
+		   the beam does where it ends. It gets the color the lightning is given. */
+		hideBeam = isViewClient && cg_lightningHide.integer;
+		if (!hideBeam && FX_Active(fxWeapons[WP_LIGHTNING].trail))
+		{
+			const playerColors_t* colors = CG_LightningColorsOverride(isOurClient, isEnemyClient);
+			vec3_t color;
+
+			if (colors)
+			{
+				VectorCopy(colors->lightning, color);
+			}
+			else
+			{
+				VectorSet(color, 1, 1, 1);
+			}
+			FX_Lightning(origin, trace.endpos, color, cent);
+
+			// alternative trail (cg_lightningTrail), independent of the beam
+			CG_LGTrailUpdate(cent->currentState.number, &trace, colors);
+			return;
+		}
+
 		VectorCopy(trace.endpos, beam.oldorigin);
 		VectorCopy(origin, beam.origin);
 		beam.reType = RT_LIGHTNING;
@@ -2711,6 +2744,7 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
 	qboolean usedBrightColor;
 	qboolean isSpectatingFollow;
 	qboolean continuousWeaponFiring;
+	qboolean fxFlash;
 	int drawGunFlags;
 	int railChamberFlags;
 	float brightWeaponOpacity;
@@ -3174,18 +3208,22 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
 		flash.shaderRGBA[2] = (byte)(255 * flashColor[2]);
 	}
 	CG_PositionRotatedEntityOnTag(&flash, &gun, weapon->weaponModel, "tag_flash");
+	/* a flash script draws the flash in the place of the model and of its light */
+	fxFlash = FX_Active(fxWeapons[weaponNum].flash);
 	/* continuous (LG/gauntlet/hook): show flash and effects only when actually firing */
 	if (weaponNum == WP_LIGHTNING || weaponNum == WP_GAUNTLET || weaponNum == WP_GRAPPLING_HOOK)
 	{
 		if (weaponNum == WP_GRAPPLING_HOOK ? (nonPredictedCent->currentState.eFlags & EF_FIRING) : continuousWeaponFiring)
 		{
-			if (cg_muzzleFlash.integer || cent->currentState.clientNum != cg.clientNum)
+			if (!fxFlash && (cg_muzzleFlash.integer || cent->currentState.clientNum != cg.clientNum))
 				trap_R_AddRefEntityToScene(&flash);
 			if (ps || ((cg.renderingThirdPerson || cent->currentState.number != cg.predictedPlayerState.clientNum) && !CG_KILLCAM_BEAM_FROM_VIEW(cent->currentState.number)))
 			{
 				if (weaponNum == WP_LIGHTNING)
 					CG_LightningBolt(nonPredictedCent, flash.origin);
-				if (weapon->flashDlightColor[0] || weapon->flashDlightColor[1] || weapon->flashDlightColor[2])
+				if (fxFlash)
+					FX_Flash(weaponNum, &flash, 0, cent);
+				else if (weapon->flashDlightColor[0] || weapon->flashDlightColor[1] || weapon->flashDlightColor[2])
 					CG_AddLightToScene(flash.origin, 300 + (rand() & 31),
 					                       weapon->flashDlightColor[0],
 					                       weapon->flashDlightColor[1],
@@ -3195,13 +3233,15 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
 	}
 	else
 	{
-		if (cg_muzzleFlash.integer || cent->currentState.clientNum != cg.clientNum)
+		if (!fxFlash && (cg_muzzleFlash.integer || cent->currentState.clientNum != cg.clientNum))
 			trap_R_AddRefEntityToScene(&flash);
 		if (ps || ((cg.renderingThirdPerson || cent->currentState.number != cg.predictedPlayerState.clientNum) && !CG_KILLCAM_SHOOTS_FROM_VIEW(cent->currentState.number)))
 		{
 			if (weaponNum == WP_RAILGUN)
 				CG_SpawnRailTrail(cent, flash.origin);
-			if (weapon->flashDlightColor[0] || weapon->flashDlightColor[1] || weapon->flashDlightColor[2])
+			if (fxFlash)
+				FX_Flash(weaponNum, &flash, (cg.time - cent->muzzleFlashTime) * 0.001f, cent);
+			else if (weapon->flashDlightColor[0] || weapon->flashDlightColor[1] || weapon->flashDlightColor[2])
 				CG_AddLightToScene(flash.origin, 300 + (rand() & 31),
 				                       weapon->flashDlightColor[0],
 				                       weapon->flashDlightColor[1],
@@ -3918,6 +3958,19 @@ void CG_MissileHitWall(int weapon, int clientNum, vec3_t origin, vec3_t dir, imp
 	qboolean        allowExplosions;
 
 	allowExplosions = !cg_noExplosions.integer || (cg_noExplosions.integer && !CG_BE_FEATURE_ENABLED(CG_BE_NO_EXPLOSIONS));
+
+	/* The impact is a script's: it looks and sounds as the script says. What the
+	   explosion does to the snow and to what lies around it is not the script's. */
+	if (FX_Impact(weapon, clientNum, origin, dir))
+	{
+		if (allowExplosions && (weapon == WP_ROCKET_LAUNCHER || weapon == WP_GRENADE_LAUNCHER || weapon == WP_BFG))
+		{
+			CG_SnowExplosion(origin);
+			CG_GibsShockwave(origin, dir, weapon);
+		}
+		return;
+	}
+
 	mark = 0;
 	radius = 32;
 	sfx = 0;
@@ -4229,12 +4282,12 @@ void CG_MissileHitWall(int weapon, int clientNum, vec3_t origin, vec3_t dir, imp
 CG_MissileHitPlayer
 =================
 */
-void CG_MissileHitPlayer(int weapon, vec3_t origin, vec3_t dir, int entityNum)
+void CG_MissileHitPlayer(int weapon, vec3_t origin, vec3_t dir, int entityNum, int clientNum)
 {
 	// cg_lightningTrail & 2: LG hits on players are shown by the trail, no blood dots
 	if (!(weapon == WP_LIGHTNING && (CG_LGTrailMask() & LGT_HITS)))
 	{
-		CG_Bleed(origin, entityNum);
+		CG_Bleed(origin, dir, entityNum, weapon);
 	}
 
 	/* some weapons will make an explosion with the blood, while
@@ -4243,7 +4296,7 @@ void CG_MissileHitPlayer(int weapon, vec3_t origin, vec3_t dir, int entityNum)
 	{
 		case WP_GRENADE_LAUNCHER:
 		case WP_ROCKET_LAUNCHER:
-			CG_MissileHitWall(weapon, 0, origin, dir, IMPACTSOUND_FLESH);
+			CG_MissileHitWall(weapon, clientNum, origin, dir, IMPACTSOUND_FLESH);
 			break;
 		default:
 			break;
@@ -4368,20 +4421,20 @@ static void CG_ShotgunPellet(vec3_t start, vec3_t end, int skipNum)
 	{
 		if (sourceContentType & CONTENTS_WATER)
 		{
-			CG_BubbleTrail(start, tr.endpos, 32);
+			CG_BubbleTrail(start, tr.endpos, 32, CG_BUBBLE_KEY(skipNum));
 		}
 	}
 	else if (sourceContentType & CONTENTS_WATER)
 	{
 		trace_t trace;
 		trap_CM_BoxTrace(&trace, end, start, NULL, NULL, 0, CONTENTS_WATER);
-		CG_BubbleTrail(start, trace.endpos, 32);
+		CG_BubbleTrail(start, trace.endpos, 32, CG_BUBBLE_KEY(skipNum));
 	}
 	else if (destContentType & CONTENTS_WATER)
 	{
 		trace_t trace;
 		trap_CM_BoxTrace(&trace, start, end, NULL, NULL, 0, CONTENTS_WATER);
-		CG_BubbleTrail(tr.endpos, trace.endpos, 32);
+		CG_BubbleTrail(tr.endpos, trace.endpos, 32, CG_BUBBLE_KEY(skipNum));
 	}
 
 	if (tr.surfaceFlags & SURF_NOIMPACT)
@@ -4391,7 +4444,7 @@ static void CG_ShotgunPellet(vec3_t start, vec3_t end, int skipNum)
 
 	if (cg_entities[tr.entityNum].currentState.eType == ET_PLAYER)
 	{
-		CG_MissileHitPlayer(WP_SHOTGUN, tr.endpos, tr.plane.normal, tr.entityNum);
+		CG_MissileHitPlayer(WP_SHOTGUN, tr.endpos, tr.plane.normal, tr.entityNum, -1);
 		// and what drips out of the wound
 		CG_GibsHitBlood(tr.endpos, tr.entityNum, WP_SHOTGUN);
 	}
@@ -4808,19 +4861,19 @@ void CG_Bullet(vec3_t end, int sourceEntityNum, vec3_t normal, qboolean flesh, i
 			// do a complete bubble trail if necessary
 			if ((sourceContentType == destContentType) && (sourceContentType & CONTENTS_WATER))
 			{
-				CG_BubbleTrail(start, end, 32);
+				CG_BubbleTrail(start, end, 32, CG_BUBBLE_KEY(sourceEntityNum));
 			}
 			// bubble trail from water into air
 			else if ((sourceContentType & CONTENTS_WATER))
 			{
 				trap_CM_BoxTrace(&trace, end, start, NULL, NULL, 0, CONTENTS_WATER);
-				CG_BubbleTrail(start, trace.endpos, 32);
+				CG_BubbleTrail(start, trace.endpos, 32, CG_BUBBLE_KEY(sourceEntityNum));
 			}
 			// bubble trail from air into water
 			else if ((destContentType & CONTENTS_WATER))
 			{
 				trap_CM_BoxTrace(&trace, start, end, NULL, NULL, 0, CONTENTS_WATER);
-				CG_BubbleTrail(trace.endpos, end, 32);
+				CG_BubbleTrail(trace.endpos, end, 32, CG_BUBBLE_KEY(sourceEntityNum));
 			}
 
 			// draw a tracer
@@ -4834,7 +4887,7 @@ void CG_Bullet(vec3_t end, int sourceEntityNum, vec3_t normal, qboolean flesh, i
 	// impact splash and mark
 	if (flesh)
 	{
-		CG_Bleed(end, fleshEntityNum);
+		CG_Bleed(end, normal, fleshEntityNum, WP_MACHINEGUN);
 		// and what drips out of the wound
 		CG_GibsHitBlood(end, fleshEntityNum, WP_MACHINEGUN);
 	}

@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // not necessarily every single rendered frame
 
 #include "cg_local.h"
+#include "fx.h"
 
 
 
@@ -175,6 +176,7 @@ void CG_ResyncSnapshot(snapshot_t* snap)
 	memset(&cg.predictedPlayerEntity, 0, sizeof(cg.predictedPlayerEntity));
 
 	CG_InitLocalEntities();
+	FX_Reset();
 	CG_ClearParticles();
 	CG_LGTrailReset();
 

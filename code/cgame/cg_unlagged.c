@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "cg_local.h"
+#include "fx.h"
 #include "../qcommon/qcommon.h"
 
 predictedMissile_t cg_predictedMissiles[MAX_PREDICTED_MISSILES];
@@ -1476,7 +1477,7 @@ static void CG_PredictHitscanFire(int weapon)
 			CG_PredictLightningImpactAdd(trace.endpos);
 			if (flesh)
 			{
-				CG_MissileHitPlayer(WP_LIGHTNING, trace.endpos, trace.plane.normal, trace.entityNum);
+				CG_MissileHitPlayer(WP_LIGHTNING, trace.endpos, trace.plane.normal, trace.entityNum, -1);
 				/* what drips out of the wound */
 				CG_GibsHitBlood(trace.endpos, trace.entityNum, WP_LIGHTNING);
 			}
@@ -1727,6 +1728,7 @@ void CG_AddPredictedMissiles(void)
 {
 	int i;
 	int timeshift;
+	int fx;
 	vec3_t origin;
 	refEntity_t ent;
 	const weaponInfo_t* weapon;
@@ -1791,7 +1793,7 @@ void CG_AddPredictedMissiles(void)
 			if (tr.entityNum >= 0 && tr.entityNum < MAX_CLIENTS)
 			{
 				/* Player hit: bleed + explosion now; hitsound waits for server PS */
-				CG_Bleed(tr.endpos, tr.entityNum);
+				CG_Bleed(tr.endpos, tr.plane.normal, tr.entityNum, pm->weapon);
 				/* and what drips out of the wound */
 				CG_GibsHitBlood(tr.endpos, tr.entityNum, pm->weapon);
 				CG_MissileHitWall(pm->weapon, cg.predictedPlayerState.clientNum,
@@ -1820,6 +1822,15 @@ void CG_AddPredictedMissiles(void)
 
 		VectorCopy(origin, pm->lastOrigin);
 		weapon = &cg_weapons[pm->weapon];
+
+		/* the missiles the client predicts get the scripts of the ones the server
+		   sends. They are no entity: there is no sound of their flight. */
+		fx = FX_Missile(pm->weapon, origin, pm->pos.trDelta, cg.time / 4, -1, pm);
+		if (fx & FX_MISSILE_PROJECTILE)
+		{
+			CG_SnowProjectile(origin, pm->pos.trDelta, pm->weapon);
+			continue;
+		}
 
 		if (pm->weapon == WP_PLASMAGUN)
 		{

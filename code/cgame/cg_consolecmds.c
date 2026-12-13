@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // executed by a key binding
 
 #include "cg_local.h"
+#include "fx.h"
 #include "superhud/superhud.h"
 #include "../qcommon/osp_fonts.h"
 
@@ -2555,6 +2556,7 @@ void CG_BEHelp_f(void)
 		CG_BEHelp_PrintFeature("cg_drawHudMarkers", CG_BE_HUD_MARKERS, "Display teammate markers on the HUD", 0);
 		CG_BEHelp_PrintFeature("cg_drawHitBox", CG_BE_HITBOX, "Draw enemy hitboxes", 0);
 		CG_BEHelp_PrintFeature("cg_killcam", CG_BE_KILLCAM, "Replay of your death through the killer's view", 0);
+		CG_BEHelp_PrintFeature("cg_fx", CG_BE_FX, "Scripted weapon and player effects (scripts/*.fx). fxList, fxReload, fxFire, fxStats", 0);
 		CG_BEHelp_PrintFeature("cg_playerXray", CG_BE_TEAM_FOE_WH, "Player silhouettes through walls. Enemies only in spect/demo or sv_cheats 1. Bitmask: 1=teammates, 2=model colors, 4=bright weapons, 8=spect/demo all, 16=enemies", 0);
 		CG_BEHelp_PrintFeature("cg_friendsWallhackFrozen", CG_BE_TEAM_FROZEN, "Show frozen teammate markers through walls", 0);
 		CG_BEHelp_PrintFeature("cg_altGrenades", CG_BE_ALT_GRENADES, "Alternative grenade appearance", 0);
@@ -2679,6 +2681,38 @@ static void CG_TestDemo_f(void)
 	}
 }
 
+/* the scripted effects, see fx.h */
+
+static void CG_FxList_f(void)
+{
+	FX_List();
+}
+
+static void CG_FxReload_f(void)
+{
+	FX_Reload();
+}
+
+// fxStats: what became of the particles that trace, since the last fxStats
+static void CG_FxStats_f(void)
+{
+	FX_Stats();
+}
+
+// fxFire <script>: the script runs in the next frame, in front of the eye
+static void CG_FxFire_f(void)
+{
+	char    name[MAX_CVAR_VALUE_STRING];
+
+	if (trap_Argc() < 2)
+	{
+		CG_Printf("^7Usage: ^3fxFire ^2<script>, the names are in ^3fxList\n");
+		return;
+	}
+	trap_Argv(1, name, sizeof(name));
+	FX_Fire(name);
+}
+
 typedef struct
 {
 	char*    cmd;
@@ -2794,6 +2828,10 @@ static consoleCommand_t commands[] =
 	{ "decalrotcounter", CG_OSPDecalRotCounter_f },
 #endif
 	{ "reloadHUD", CG_ReloadHud_f },
+	{ "fxList", CG_FxList_f },
+	{ "fxReload", CG_FxReload_f },
+	{ "fxStats", CG_FxStats_f },
+	{ "fxFire", CG_FxFire_f },
 	{ "shudedit", CG_SHUDEdit_f },
 	{ "playersid", CG_PrintPlayerIDs_f },
 	{ "mute", CG_Mute_f },

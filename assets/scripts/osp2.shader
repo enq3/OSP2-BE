@@ -1379,3 +1379,39 @@ osp2/electroTracer
 		blendfunc add
 	}
 }
+//===================================================
+
+// the beams and rings of the FX scripts (scripts/fx_weapons.fx): a plain beam
+// that takes the color the script gives it, as vertex color
+beFxBeam
+{
+	nopicmip
+	cull disable
+	{
+		map *white
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen vertex
+	}
+}
+
+// the explosion of the new rocket of this mod (rocketExplosionNew), in the
+// color an effect gives it: a quad shot has it blue. It fades as that one
+// does, by its own alpha, and takes the color as vertex color
+beFxRocketExplosion
+{
+	nopicmip
+	cull disable
+	{
+		animmap 8 models/weaphits/rlboom_new/rlboom_1.jpg models/weaphits/rlboom_new/rlboom_2.jpg models/weaphits/rlboom_new/rlboom_3.jpg models/weaphits/rlboom_new/rlboom_4.jpg models/weaphits/rlboom_new/rlboom_5.jpg models/weaphits/rlboom_new/rlboom_6.jpg models/weaphits/rlboom_new/rlboom_7.jpg models/weaphits/rlboom_new/rlboom_8.jpg
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen wave inversesawtooth 0 1 0 8
+	}
+	{
+		animmap 8 models/weaphits/rlboom_new/rlboom_2.jpg models/weaphits/rlboom_new/rlboom_3.jpg models/weaphits/rlboom_new/rlboom_4.jpg models/weaphits/rlboom_new/rlboom_5.jpg models/weaphits/rlboom_new/rlboom_6.jpg models/weaphits/rlboom_new/rlboom_7.jpg models/weaphits/rlboom_new/rlboom_8.jpg gfx/colors/black.jpg
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen wave sawtooth 0 1 0 8
+	}
+}

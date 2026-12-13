@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // cg_main.c -- initialization and primary entry point for cgame
 #include "cg_local.h"
+#include "fx.h"
 #include "../qcommon/qcommon.h"
 #include "../qcommon/beinfo_cfg.h"
 #include "../game/bg_local.h"
@@ -657,6 +658,7 @@ vmCvar_t        cg_kcEnemyColor;
 vmCvar_t        cg_kcTeamColor;
 vmCvar_t        cg_enemyAltShadowColor;
 vmCvar_t        cg_playerXray;
+vmCvar_t        cg_fx;
 vmCvar_t        cg_specMode;
 vmCvar_t        cg_teamTaskSentPos;
 vmCvar_t        cg_predictHitscan;
@@ -1239,6 +1241,7 @@ cvarTable_t cvarTable[] =
 	{ &cg_kcTeamColor, "cg_kcTeamColor", "", CVAR_ARCHIVE | CVAR_NEW, CG_LocalEventCvarChanged_cg_kcTeamColor },
 	{ &cg_enemyAltShadowColor, "cg_enemyAltShadowColor", "", CVAR_ARCHIVE | CVAR_NEW, CG_LocalEventCvarChanged_cg_enemyAltShadowColor },
 	{ &cg_playerXray, "cg_playerXray", "7", CVAR_ARCHIVE | CVAR_NEW, CG_LocalEventBeFeaturesChanged },
+	{ &cg_fx, "cg_fx", "0", CVAR_ARCHIVE, CG_LocalEventBeFeaturesChanged },
 	{ &cg_specMode, "cg_specMode", "0", CVAR_ARCHIVE, CG_LocalEventBeFeaturesChanged },
 	{ &cg_teamTaskSentPos, "cg_teamTaskSentPos", "320 20", CVAR_ARCHIVE | CVAR_NEW },
 #ifdef CG_PREDICT_HITSCAN
@@ -2718,6 +2721,9 @@ static void CG_RegisterGraphics(void)
 	}
 
 	CG_ClearParticles();
+
+	/* the scripts hand their shaders and sounds in now, like the rest of the media */
+	FX_Init();
 }
 
 /*

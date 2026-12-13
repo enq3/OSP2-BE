@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_ents.c -- present snapshot entities, happens every single frame
 
 #include "cg_local.h"
+#include "fx.h"
 
 typedef struct timepos_s
 {
@@ -922,6 +923,30 @@ static void CG_Missile(centity_t* cent)
 	// calculate the axis
 	VectorCopy(s1->angles, cent->lerpAngles);
 
+	/* A projectile script draws the missile, with its light and its sound; a
+	   trail script draws what the missile leaves behind. The snow hears of the
+	   missile either way. */
+	{
+		vec3_t  velocity;
+		int     fx;
+
+		BG_EvaluateTrajectoryDelta(&cent->currentState.pos, cg.time, velocity);
+		FX_MissileSeen(s1->number, s1->otherEntityNum);
+		fx = FX_Missile(s1->weapon, cent->lerpOrigin, velocity,
+		                (s1->pos.trType != TR_STATIONARY) ? cg.time / 4 : s1->time,
+		                s1->number, cent);
+		if (fx & FX_MISSILE_PROJECTILE)
+		{
+			CG_SnowProjectile(cent->lerpOrigin, velocity, s1->weapon);
+			return;
+		}
+		// add trails
+		if (!(fx & FX_MISSILE_TRAIL) && weapon->missileTrailFunc)
+		{
+			weapon->missileTrailFunc(cent, weapon);
+		}
+	}
+
 	if (cent->currentState.weapon == WP_PLASMAGUN)
 	{
 		vec3_t  velocity;
@@ -934,12 +959,6 @@ static void CG_Missile(centity_t* cent)
 		}
 		CG_AddPlasmaMissileScene(cent->lerpOrigin, velocity, s1->otherEntityNum, 0, NULL, qtrue);
 		return;
-	}
-
-	// add trails
-	if (weapon->missileTrailFunc)
-	{
-		weapon->missileTrailFunc(cent, weapon);
 	}
 
 	// add dynamic light
@@ -1088,6 +1107,7 @@ static void CG_Grapple(centity_t* cent)
 	refEntity_t         ent;
 	entityState_t*       s1;
 	const weaponInfo_t*      weapon;
+	int                     fx;
 
 	s1 = &cent->currentState;
 	if (s1->weapon > WP_NUM_WEAPONS)
@@ -1099,6 +1119,9 @@ static void CG_Grapple(centity_t* cent)
 	// calculate the axis
 	VectorCopy(s1->angles, cent->lerpAngles);
 
+	/* The rope is a script's when there is one, and the hook itself too. */
+	fx = FX_Grapple(cent);
+
 #if 0 // FIXME add grapple pull sound here..?
 	// add missile sound
 	if (weapon->missileSound)
@@ -1107,8 +1130,15 @@ static void CG_Grapple(centity_t* cent)
 	}
 #endif
 
-	// Will draw cable if needed
-	CG_GrappleTrail(cent, weapon);
+	if (!(fx & FX_MISSILE_TRAIL))
+	{
+		// Will draw cable if needed
+		CG_GrappleTrail(cent, weapon);
+	}
+	if (fx & FX_MISSILE_PROJECTILE)
+	{
+		return;
+	}
 
 	// create the render entity
 	memset(&ent, 0, sizeof(ent));

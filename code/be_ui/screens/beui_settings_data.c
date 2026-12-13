@@ -1177,6 +1177,7 @@ const beuiSetting_t beui_settings[] =
 	BES_BIC("Plasma gun flash color", "flashcolor_weapon_plasmagun", BES_F_ADV),
 	BES_BIC("BFG flash color", "flashcolor_weapon_bfg", BES_F_ADV),
 	BES_GRP("Explosions & Marks"),
+	BES_CHK("Scripted effects", "cg_fx", 0),
 	BES_INV("Explosions", "cg_noExplosions", 0),
 	BES_CHK("Marks on walls", "cg_marks", 0),
 	BES_SLD_EX("Shell casings time", "cg_brassTime", 0.0f, 10000.0f, 250.0f, UIK_CVF_INT, beui_traits_millisecondUnits),

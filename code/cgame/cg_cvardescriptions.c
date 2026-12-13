@@ -387,6 +387,7 @@ static cvarDescriptionTable_t cvarDescriptionTable[] =
 	{ "cg_friendHudMarkerMinScale", "Minimum scale factor based on distance." },
 	{ "cg_friendsWallhack", "Teammate wallhack and map positions. Bitmask:\n  ^20^7 - disabled\n  ^21^7 - foe marker through walls\n  ^22^7 - ^3team indicator^7 through walls\n  ^24^7 - allies global pos" },
 	{ "cg_playerXray", "Player silhouettes through walls. Enemies only in spectator/demo or with sv_cheats 1. Bitmask:\n  ^21^7 - teammates\n  ^22^7 - model colors\n  ^24^7 - bright weapon colors\n  ^28^7 - spectator/demo: all players\n  ^216^7 - enemies" },
+	{ "cg_fx", "Scripted effects: weapons, impacts and particles are drawn from scripts (scripts/*.fx) instead of the built-in ones.\n  ^20^7 - off\n  ^21^7 - on" },
 	{ "cg_drawHudMarkers", "Display teammate markers on the HUD. Set ^20 ^7to disable." },
 	{ "cg_scoreboardRtColors", "Color of the red team scoreboard. ^3cg_scoreboardBE^7 must be enabled \n  ^2<color> <color> <color>^7 separated by space. Third argument is optional. For example \"^2Red Green Yellow^7\", \"^2T E T^7\", \"^20099FF 99FF00 99FF00^7\" or \"^24 Red 4^7\"." },
 	{ "cg_scoreboardBtColors", "Color of the blue team scoreboard. ^3cg_scoreboardBE^7 must be enabled\n  ^2<color> <color> <color>^7 separated by space. Third argument is optional. For example \"^2Red Green Blue^7\", \"^2E T E^7\", \"^20099FF 99FF00 20099FF^7\" or \"^24 Red 2^7\"." },

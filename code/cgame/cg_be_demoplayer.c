@@ -31,6 +31,7 @@ Drawn with the BEL_* primitives of the BE loading screen and the menu theme
 */
 
 #include "cg_local.h"
+#include "fx.h"
 #include "../qcommon/qcommon.h"
 #include "../ui/keycodes.h"
 #include "../be_ui/shared/be_loadscreen.h"
@@ -677,6 +678,7 @@ static void DP_SeekDone(void)
 
 	cg.soundBufferOut = cg.soundBufferIn;   /* queued announcer and reward sounds */
 	CG_InitLocalEntities();                 /* explosions, gibs, brass, plums */
+	FX_Reset();                             /* and the scripted effects */
 	CG_ClearParticles();
 	CG_LGTrailReset();
 	cg.rewardStack = 0;

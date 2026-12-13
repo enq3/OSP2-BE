@@ -96,6 +96,8 @@ void CG_UpdateBeFeatures(void)
 		beFlags |= CG_BE_AUTOJUMP, changed = qtrue;
 		if (cg_killcam.integer)
 			beFlags |= CG_BE_KILLCAM, changed = qtrue;
+		if (cg_fx.integer)
+			beFlags |= CG_BE_FX, changed = qtrue;
 	}
 
 	cgs.beFeaturesEnabled = beFlags & ~cgs.beDisableFeatures;
@@ -288,6 +290,11 @@ void CG_PrintDisabledFeatures(qboolean request)
 		if (value & CG_BE_KILLCAM)
 		{
 			Q_strcat(buffer, sizeof(buffer), first ? "Killcam" : ", killcam");
+			first = qfalse;
+		}
+		if (value & CG_BE_FX)
+		{
+			Q_strcat(buffer, sizeof(buffer), first ? "Scripted effects" : ", scripted effects");
 			first = qfalse;
 		}
 		// if (value & CG_BE_FREEZE_SOUND_FIX)

@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // cg_players.c -- handle the media and animation for player entities
 #include "cg_local.h"
+#include "fx.h"
 #include "../qcommon/l_crc.h"
 
 #include "tr_types.h"
@@ -3372,6 +3373,12 @@ static void CG_HasteTrail(centity_t* cent)
 	}
 	anim = cent->pe.legs.animationNumber & ~ANIM_TOGGLEBIT;
 	if (anim != LEGS_RUN && anim != LEGS_BACK)
+	{
+		return;
+	}
+
+	/* the puffs are a script's when there is one: the script keeps its own pace */
+	if (FX_Haste(cent->lerpOrigin, cent))
 	{
 		return;
 	}

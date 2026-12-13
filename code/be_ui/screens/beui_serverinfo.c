@@ -131,6 +131,7 @@ static const bsiFlag_t bsi_features[] =
 	{ CG_BE_AUTOJUMP,        "Autojump" },
 	{ CG_BE_HITBOX,          "Hitbox" },
 	{ CG_BE_KILLCAM,         "Killcam" },
+	{ CG_BE_FX,              "Scripted effects" },
 };
 
 static const bsiFlag_t bsi_dmflags[] =

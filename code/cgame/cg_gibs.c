@@ -16,6 +16,7 @@ CG_LaunchGib, the trail by CG_BloodTrail.
 ===========================================================================
 */
 #include "cg_local.h"
+#include "fx.h"
 
 // ElectroGib uses the Quake-Live-Arena defaults. Only the spheres collide.
 #define ELECTRO_COUNT 15
@@ -633,47 +634,82 @@ static const snapshot_t* GibsSnapshot(const entityState_t* es, vec3_t playerOrig
 
 /*
 =================
-CG_LaunchGibs
+GibsThawedBody
 
-The stock nine pieces, each off the place it has in the body (gibPiece),
-with the speed of the body added to the stock burst. The body keeps its
-momentum and scatters around the path it was taking.
+Whose frozen body a gibbing thawed, by where it happened: -1 when it is not
+to be known. The event of the thawing is a temp entity that names nobody, and
+the body itself is gone from the snapshot it comes with. What is left of it is
+where the cgame last saw it (CG_Player keeps that for every player whose body
+is frozen, clientInfo_t::frozenEntity).
 
-A blast that tore it apart (GibsBlast) replaces the push the server gave the
-body by its own: the pieces then fly with the speed the body had before the
-hit, the push by the size of the piece, and a burst the same on every axis.
-
-In flight every piece turns by its speed (GibsTumble).
-
-Stands in for CG_GibPlayer at EV_GIB_PLAYER. es is the state the event came
-on: its number is the body.
+Only the dead need their color known (FX_Gibbed), so the answer may be a
+little late and a little off: it is the frozen body nearest to the place, when
+one lies within reach.
 =================
 */
-void CG_LaunchGibs(vec3_t playerOrigin, const entityState_t* es, qboolean frozen)
+#define GIBS_THAWED_REACH     96.0f
+
+static int GibsThawedBody(const vec3_t origin)
 {
-	const gibPiece_t* piece;
+	const clientInfo_t* ci;
+	float best = 0.0f;
+	int client;
+	int i;
+
+	client = -1;
+	for (i = 0; i < MAX_CLIENTS; i++)
+	{
+		ci = &cgs.clientinfo[i];
+		if (ci->isFrozenEnt && ci->frozenEntity >= 0 && ci->frozenEntity < MAX_GENTITIES)
+		{
+			float dist = DistanceSquared(cg_entities[ci->frozenEntity].lerpOrigin, origin);
+
+			if (dist <= GIBS_THAWED_REACH * GIBS_THAWED_REACH && (client < 0 || dist < best))
+			{
+				client = i;
+				best = dist;
+			}
+		}
+	}
+	return client;
+}
+
+/*
+=================
+GibsBurst
+
+A body torn apart, and what its pieces are thrown by (gibsBurst_t): the
+snapshot the gibbing came with and the speed of the body in it (GibsSnapshot),
+the blast that tore it (GibsBlast), and the frame of the body, where it looked
+and how it stood. The same facts for the pieces the cgame makes
+(CG_LaunchGibs) and for those a script makes (FX_Gibbed).
+
+playerOrigin becomes the place of the body when the event does not have it
+(GibsSnapshot), in burst->origin: what was handed in is left alone.
+
+qfalse when there is nothing to tear apart: with gibs or blood off, or
+without a snapshot.
+
+es is the state the event came on: its number is the body.
+=================
+*/
+qboolean GibsBurst(vec3_t playerOrigin, const entityState_t* es, qboolean frozen, gibsBurst_t* burst)
+{
 	const snapshot_t* snap;
-	localEntity_t*     le;
-	qhandle_t          models[9];
-	vec3_t            speed, push, velocity, place, angles, forward, right;
-	qboolean           blast, crouched;
-	float              lying;
-	int               yaw, legs, i;
+	vec3_t            speed, push, angles, forward, right;
+	qboolean          blast, crouched;
+	float             lying;
+	int               yaw, legs;
 
 	if (!com_blood.integer || !cg_gibs.integer || !cg.snap)
 	{
-		return;
+		return qfalse;
 	}
 
 	snap = GibsSnapshot(es, playerOrigin, speed);
 	// OSP sends the killer number in eventParm, not a direction byte.
 	VectorClear(push);
 	blast = GibsBlast(snap, playerOrigin, es->number, push);
-	if (cg_newGibs.integer == 2 && !frozen)
-	{
-		GibsElectro(playerOrigin, push);
-		return;
-	}
 
 	// The frame of the pieces is the body: where it looks, and how it stands.
 	// A corpse lies, which its legs say with a death animation: on its back
@@ -698,9 +734,64 @@ void CG_LaunchGibs(vec3_t playerOrigin, const entityState_t* es, qboolean frozen
 	VectorSet(angles, 0.0f, (float)yaw, 0.0f);
 	AngleVectors(angles, forward, right, NULL);
 
+	// with a blast the speed the server gives is the push of the blast itself:
+	// the pieces fly with the speed the body had before the hit
 	if (blast)
 	{
 		GibsSpeedBefore(snap, es->number, speed);
+	}
+
+	VectorCopy(playerOrigin, burst->origin);
+	VectorCopy(speed, burst->speed);
+	VectorCopy(push, burst->push);
+	VectorCopy(forward, burst->forward);
+	VectorCopy(right, burst->right);
+	burst->yaw = (float)yaw;
+	burst->height = crouched ? GIBS_BODY_CROUCH : GIBS_BODY_HEIGHT;
+	burst->lying = lying;
+	burst->blast = blast;
+	burst->crouched = crouched;
+	burst->frozen = frozen;
+	burst->frozenClient = frozen ? GibsThawedBody(playerOrigin) : -1;
+	burst->snap = snap;
+	return qtrue;
+}
+
+/*
+=================
+CG_LaunchGibs
+
+The stock nine pieces, each off the place it has in the body (gibPiece),
+with the speed of the body added to the stock burst. The body keeps its
+momentum and scatters around the path it was taking.
+
+A blast that tore it apart (GibsBurst) replaces the push the server gave the
+body by its own: the pieces then fly with the speed the body had before the
+hit, the push by the size of the piece, and a burst the same on every axis.
+
+In flight every piece turns by its speed (GibsTumble).
+
+Stands in for CG_GibPlayer at EV_GIB_PLAYER. es is the state the event came
+on: its number is the body.
+=================
+*/
+void CG_LaunchGibs(vec3_t playerOrigin, const entityState_t* es, qboolean frozen)
+{
+	const gibPiece_t* piece;
+	gibsBurst_t       burst;
+	localEntity_t*    le;
+	qhandle_t         models[9];
+	vec3_t            velocity, place, angles;
+	int               i;
+
+	if (!GibsBurst(playerOrigin, es, frozen, &burst))
+	{
+		return;
+	}
+	if (cg_newGibs.integer == 2 && !frozen)
+	{
+		GibsElectro(burst.origin, burst.push);
+		return;
 	}
 
 	// the stock pieces in the stock order; the head is a skull or a brain
@@ -721,25 +812,25 @@ void CG_LaunchGibs(vec3_t playerOrigin, const entityState_t* es, qboolean frozen
 		velocity[1] = crandom() * GIBS_BURST;
 		velocity[2] = crandom() * GIBS_BURST;
 		// without a blast the pieces hop up, as the stock ones
-		if (!blast)
+		if (!burst.blast)
 		{
 			velocity[2] += GIBS_JUMP;
 		}
-		VectorAdd(velocity, speed, velocity);
-		if (blast)
+		VectorAdd(velocity, burst.speed, velocity);
+		if (burst.blast)
 		{
-			VectorMA(velocity, piece->speed, push, velocity);
+			VectorMA(velocity, piece->speed, burst.push, velocity);
 		}
 
-		CG_LaunchGib(playerOrigin, velocity, models[i], frozen);
+		CG_LaunchGib(burst.origin, velocity, models[i], frozen);
 		// which is the head of the list now (CG_AllocLocalEntity)
 		le = cg_activeLocalEntities.next;
 
-		GibsPlace(place, playerOrigin, piece, crouched, lying, forward, right);
+		GibsPlace(place, burst.origin, piece, burst.crouched, burst.lying, burst.forward, burst.right);
 		VectorCopy(place, le->pos.trBase);
 		VectorCopy(place, le->refEntity.origin);
 
-		VectorSet(angles, piece->pitch, (float)yaw, piece->roll);
+		VectorSet(angles, piece->pitch, burst.yaw, piece->roll);
 		GibsTumble(le, velocity, angles);
 	}
 }
@@ -760,6 +851,9 @@ A piece of a body bleeds again from its next landing on.
 
 Left alone: what was born in the last GIBS_YOUNG ms (the burst of this very
 blast), and what is behind a wall from the blast.
+
+The pieces a script made are thrown by the same rule (FX_GibsKick): by their
+size, as these are.
 =================
 */
 void CG_GibsShockwave(const vec3_t blast, const vec3_t dir, int weapon)
@@ -783,6 +877,9 @@ void CG_GibsShockwave(const vec3_t blast, const vec3_t dir, int weapon)
 
 	// from just off the surface: the blast point lies on it, and a hair into it
 	VectorMA(blast, 2.0f, dir, from);
+
+	// the pieces of the scripts, where they are
+	FX_GibsKick(blast, from, radius);
 
 	for (le = cg_activeLocalEntities.next ; le != &cg_activeLocalEntities ; le = le->next)
 	{
@@ -1137,22 +1234,28 @@ every hit is; this is what comes out of the wound and falls. A rail has
 its own, the stream out of the far side (CG_GibsRailBlood).
 
 Only a living player, and not the body of the viewer (it is not in the
-snapshot, and the blood on the screen covers it).
+snapshot, and the blood on the screen covers it). Not a frozen body either:
+that is ice, and nothing comes out of it.
+
+With a hitDrops script the script says what comes out of the wound, for
+which weapon, and how many drops (FX_HitDrops): the rules above stay
+here.
 =================
 */
 void CG_GibsHitBlood(const vec3_t point, int victim, int weapon)
 {
 	const centity_t* cent;
+	qboolean         script;
 	vec4_t          color;
 	int             drops;
 
-	if (cg_newGibs.integer != 1)
+	script = FX_Active(fxCommon.hitDrops);
+	if (!script && cg_newGibs.integer != 1)
 	{
 		return;
 	}
 
-	drops = GibsHitDrops(weapon);
-	if (!drops || victim < 0 || victim >= MAX_CLIENTS || victim == cg.snap->ps.clientNum)
+	if (victim < 0 || victim >= MAX_CLIENTS || victim == cg.snap->ps.clientNum)
 	{
 		return;
 	}
@@ -1162,6 +1265,23 @@ void CG_GibsHitBlood(const vec3_t point, int victim, int weapon)
 		return;
 	}
 
+	// ice does not bleed
+	if (CG_FrozenBody(victim))
+	{
+		return;
+	}
+
+	if (script)
+	{
+		FX_HitDrops(point, weapon);
+		return;
+	}
+
+	drops = GibsHitDrops(weapon);
+	if (!drops)
+	{
+		return;
+	}
 	CG_GetBloodColor(color);
 	GibsDrip(point, drops, color);
 }
@@ -1173,6 +1293,10 @@ GibsRailSpray
 The blood of a body a rail went into at into and came out of out, on its
 way from -> to: the hit where it went in, as every hit is drawn (a rail
 draws none), and out of the far side the stream, which only a rail has.
+With a railBlood script the stream is the script's (FX_GibsRailBlood).
+
+A frozen body is ice: the hit where the beam went in is drawn as one on ice
+is (CG_Bleed), and nothing comes out of the far side.
 =================
 */
 static void GibsRailSpray(vec3_t into, vec3_t out, vec3_t from, vec3_t to, int victim)
@@ -1185,11 +1309,22 @@ static void GibsRailSpray(vec3_t into, vec3_t out, vec3_t from, vec3_t to, int v
 	{
 		return;
 	}
+
+	CG_Bleed(into, dir, victim, WP_RAILGUN);
+	if (CG_FrozenBody(victim))
+	{
+		return;
+	}
+
 	PerpendicularVector(side, dir);
 	CrossProduct(dir, side, up);
 	CG_GetBloodColor(color);
 
-	CG_Bleed(into, victim);
+	if (FX_Active(fxCommon.railBlood))
+	{
+		FX_GibsRailBlood(out, dir);
+		return;
+	}
 	GibsStream(out, dir, side, up, color);
 }
 
@@ -1207,6 +1342,9 @@ shooter hurts: not teammates, not the dead. A body that was torn apart by
 the same beam is no player entity any more, and its pieces carry the blood.
 The body of the viewer is not in the snapshot (the engine never sends it),
 so a rail through us leaves this to the blood on the screen.
+
+With a railBlood script the stream out of each body is the script's: then
+it is made at any cg_newGibs, the script says for which.
 =================
 */
 void CG_GibsRailBlood(vec3_t from, vec3_t to, int shooter)
@@ -1216,7 +1354,7 @@ void CG_GibsRailBlood(vec3_t from, vec3_t to, int shooter)
 	float               top;
 	int                 i, legs;
 
-	if (cg_newGibs.integer != 1)
+	if (cg_newGibs.integer != 1 && !FX_Active(fxCommon.railBlood))
 	{
 		return;
 	}
@@ -1263,7 +1401,7 @@ void CG_GibsRailHit(vec3_t from, vec3_t to, int victim)
 	float           top;
 	int             legs;
 
-	if (cg_newGibs.integer != 1)
+	if (cg_newGibs.integer != 1 && !FX_Active(fxCommon.railBlood))
 	{
 		return;
 	}

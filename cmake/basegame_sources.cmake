@@ -26,6 +26,10 @@ set(CGAME_SOURCES
     ${SOURCE_DIR}/cgame/cg_ospdrawstring.c
     ${SOURCE_DIR}/cgame/cg_dyeicons.c
     ${SOURCE_DIR}/cgame/cg_effects.c
+    ${SOURCE_DIR}/cgame/fx_parse.c
+    ${SOURCE_DIR}/cgame/fx_render.c
+    ${SOURCE_DIR}/cgame/fx_run.c
+    ${SOURCE_DIR}/cgame/fx_hooks.c
     ${SOURCE_DIR}/cgame/cg_ents.c
     ${SOURCE_DIR}/cgame/cg_event.c
     ${SOURCE_DIR}/cgame/cg_gibs.c
@@ -299,6 +303,9 @@ set(CGAME_HEADERS
     ${SOURCE_DIR}/cgame/chatWindow/be_chatwindow_emoji.h
     ${SOURCE_DIR}/cgame/chatWindow/be_chatwindow.h
     ${SOURCE_DIR}/cgame/tr_types.h
+    ${SOURCE_DIR}/cgame/fx.h
+    ${SOURCE_DIR}/cgame/fx_local.h
+    ${SOURCE_DIR}/cgame/fx_types.h
     ${SOURCE_DIR}/game/bg_lib.h
     ${SOURCE_DIR}/game/bg_pmove.h
     ${SOURCE_DIR}/game/bg_pmove_ql.h

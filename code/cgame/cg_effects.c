@@ -24,17 +24,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // of event processing
 
 #include "cg_local.h"
+#include "fx.h"
 #include "superhud/superhud.h"
-
 
 /*
 ==================
 CG_BubbleTrail
 
-Bullets shot underwater
+Bullets shot underwater. key is whose trail it is: a bubbles script paces
+them by how far that one moved.
 ==================
 */
-void CG_BubbleTrail(vec3_t start, vec3_t end, float spacing)
+void CG_BubbleTrail(vec3_t start, vec3_t end, float spacing, const void* key)
 {
 	vec3_t      move;
 	vec3_t      vec;
@@ -45,6 +46,13 @@ void CG_BubbleTrail(vec3_t start, vec3_t end, float spacing)
 	{
 		return;
 	}
+
+	/* with a bubbles script the script says where the bubbles go */
+	if (FX_Bubbles(start, end, key))
+	{
+		return;
+	}
+
 	VectorCopy(start, move);
 	VectorSubtract(end, start, vec);
 	len = VectorNormalize(vec);
@@ -486,15 +494,86 @@ void CG_GetBloodColor(vec4_t color)
 
 /*
 =================
-CG_Bleed
+CG_FrozenBody
 
-This is the spurt of blood when a character gets hit
+Whether a hit on the entity is a hit on ice. A frozen player lies there as a
+body of his own, an entity that names him (CG_IS_FROZEN_ENTITY). The player
+entity himself counts when such a body is his: no blood comes out of a frozen
+player, wherever he is hit.
 =================
 */
-void CG_Bleed(vec3_t origin, int entityNum)
+qboolean CG_FrozenBody(int entityNum)
+{
+	const centity_t* body;
+	int i;
+
+	if (entityNum < 0 || entityNum >= MAX_GENTITIES)
+	{
+		return qfalse;
+	}
+	if (CG_IS_FROZEN_ENTITY(&cg_entities[entityNum]))
+	{
+		return qtrue;
+	}
+
+	if (entityNum < MAX_CLIENTS && cgs.osp.gameTypeFreeze)
+	{
+		for (i = MAX_CLIENTS; i < MAX_GENTITIES; i++)
+		{
+			body = &cg_entities[i];
+			if (CG_IS_FROZEN_ENTITY(body) && body->currentState.otherEntityNum == entityNum)
+			{
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
+/*
+=================
+CG_BloodStyle
+
+Which blood the settings of the player ask for where a hit draws it: 0 the
+mod's own, 1 the old one (cg_oldBlood), 2 the mod's own without picmip
+(cg_nomip), 3 the alternative one (cg_altBlood), as CG_Bleed goes by them.
+For the script of a hit, which then takes its color and shader by it.
+=================
+*/
+int CG_BloodStyle(void)
+{
+	if (CG_BE_FEATURE_ENABLED(CG_BE_ALT_BLOOD) && cg_altBlood.integer)
+	{
+		return 3;
+	}
+	if (cg_oldBlood.integer)
+	{
+		return 1;
+	}
+	if (cg_nomip.integer & 0x80)
+	{
+		return 2;
+	}
+	return 0;
+}
+
+/*
+==================
+CG_Bleed
+
+This is the spurt of blood when a character gets hit: what the hit leaves on
+the skin of the body entityNum, at origin, on a surface whose way out is dir,
+made by weapon. A frozen body is ice: nothing comes out of it, and what the
+hit looks like there is the script's alone (player/hitBlood). Otherwise, with
+a hitBlood script the spot is the script's, in the color and with the shader
+the settings of the player ask for (CG_BloodStyle); without one it is drawn
+here.
+=================
+*/
+void CG_Bleed(vec3_t origin, const vec3_t dir, int entityNum, int weapon)
 {
 	localEntity_t* ex;
-	int alt = cg_altBlood.integer;
+	int alt;
 	vec4_t bloodColor;
 
 	if (!com_blood.integer)
@@ -502,6 +581,20 @@ void CG_Bleed(vec3_t origin, int entityNum)
 		return;
 	}
 
+	// ice does not bleed
+	if (CG_FrozenBody(entityNum))
+	{
+		FX_HitBlood(origin, dir, weapon, entityNum, qtrue, 0);
+		return;
+	}
+
+	// the spot is the script's when there is one
+	if (FX_HitBlood(origin, dir, weapon, entityNum, qfalse, CG_BloodStyle()))
+	{
+		return;
+	}
+
+	alt = cg_altBlood.integer;
 	ex = CG_AllocLocalEntity();
 	ex->leType = LE_EXPLOSION;
 

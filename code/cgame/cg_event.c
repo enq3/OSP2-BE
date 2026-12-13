@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_event.c -- handle entity events at snapshot or playerstate transitions
 
 #include "cg_local.h"
+#include "fx.h"
 #include "superhud/superhud.h"
 
 //==========================================================================
@@ -1173,9 +1174,13 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 		case EV_PLAYER_TELEPORT_IN:
 			DEBUGNAME("EV_PLAYER_TELEPORT_IN");
 			trap_S_StartSound(NULL, es->number, CHAN_AUTO, cgs.media.teleInSound);
+			/* the effect is a script's when there is one: the sound above stays */
 			if (cg_teleportEffect.integer || (cg.snap && es->clientNum != cg.snap->ps.clientNum))
 			{
-				CG_SpawnEffect(position, cg.snap && cg.snap->ps.clientNum == clientNum && cg_thirdPerson.integer == 0);
+				if (!FX_Teleport(qtrue, position))
+				{
+					CG_SpawnEffect(position, cg.snap && cg.snap->ps.clientNum == clientNum && cg_thirdPerson.integer == 0);
+				}
 			}
 			break;
 
@@ -1184,7 +1189,10 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 			trap_S_StartSound(NULL, es->number, CHAN_AUTO, cgs.media.teleOutSound);
 			if (cg_teleportEffect.integer || (cg.snap && es->clientNum != cg.snap->ps.clientNum))
 			{
-				CG_SpawnEffect(position, qfalse);
+				if (!FX_Teleport(qfalse, position))
+				{
+					CG_SpawnEffect(position, qfalse);
+				}
 			}
 			break;
 
@@ -1270,7 +1278,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 				}
 				if (!skipFx)
 				{
-					CG_MissileHitPlayer(es->weapon, position, dir, es->otherEntityNum);
+					CG_MissileHitPlayer(es->weapon, position, dir, es->otherEntityNum, FX_MissileShooter(es->number));
 					// and what drips out of the wound
 					CG_GibsHitBlood(position, es->otherEntityNum, es->weapon);
 				}
@@ -1278,7 +1286,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 			}
 			else if (!(es->weapon == WP_LIGHTNING && CG_PredictLightningImpactTake(position)))
 			{
-				CG_MissileHitPlayer(es->weapon, position, dir, es->otherEntityNum);
+				CG_MissileHitPlayer(es->weapon, position, dir, es->otherEntityNum, FX_MissileShooter(es->number));
 				CG_GibsHitBlood(position, es->otherEntityNum, es->weapon);
 			}
 			break;
@@ -1739,6 +1747,11 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 					sound = cgs.media.electroBurst[(rand() & 4) ? 1 : 0];
 				}
 				trap_S_StartSound(NULL, es->number, CHAN_BODY, sound);
+			}
+			/* the pieces are a script's when there is one */
+			if (FX_Gibbed(cent->lerpOrigin, es, frozen, cent))
+			{
+				break;
 			}
 			if (cg_newGibs.integer)
 			{

@@ -2793,6 +2793,7 @@ extern vmCvar_t         cg_kcEnemyColor;
 extern vmCvar_t         cg_kcTeamColor;
 extern vmCvar_t         cg_enemyAltShadowColor;
 extern vmCvar_t         cg_playerXray;
+extern vmCvar_t         cg_fx;
 extern vmCvar_t         cg_specMode;
 extern vmCvar_t         cg_teamTaskSentPos;
 extern vmCvar_t         cg_predictHitscan;
@@ -3378,7 +3379,8 @@ void CG_AddPlasmaMissileScene(vec3_t origin, const vec3_t vel, int ownerNum, qha
 void CG_MissileHitWall(int weapon, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType);
 void CG_LGTrailReset(void);
 void CG_AddLGTrails(void);
-void CG_MissileHitPlayer(int weapon, vec3_t origin, vec3_t dir, int entityNum);
+/* clientNum is who fired it, for the script of its explosion: -1 when that is not known */
+void CG_MissileHitPlayer(int weapon, vec3_t origin, vec3_t dir, int entityNum, int clientNum);
 void CG_ShotgunFire(entityState_t* es);
 void CG_Bullet(vec3_t origin, int sourceEntityNum, vec3_t normal, qboolean flesh, int fleshEntityNum);
 
@@ -3450,7 +3452,7 @@ localEntity_t* CG_SmokePuff(const vec3_t p,
                             int fadeInTime,
                             int leFlags,
                             qhandle_t hShader);
-void CG_BubbleTrail(vec3_t start, vec3_t end, float spacing);
+void CG_BubbleTrail(vec3_t start, vec3_t end, float spacing, const void* key);
 refEntity_t*     CG_SpawnEffect(vec3_t org, qboolean firstPerson);
 void CG_ScorePlum(int client, vec3_t org, int score);
 void CG_DamagePlum(int client, vec3_t org, int damage);
@@ -3462,6 +3464,28 @@ void CG_BigExplode(vec3_t playerOrigin);
 // cg_gibs.c: gibs and blood of a body torn apart
 void CG_LaunchGib(vec3_t origin, vec3_t velocity, qhandle_t hModel, qboolean frozen);
 void CG_ElectroSpark(const vec3_t origin, const vec3_t velocity, int start, int duration);
+
+// A body torn apart, and what its pieces are thrown by: the same for the
+// pieces the cgame makes (CG_LaunchGibs) and for those a script makes
+// (FX_Gibbed). The facts only; how it looks is for whoever draws them.
+typedef struct
+{
+	vec3_t              origin;     // the body
+	vec3_t              speed;      // how fast it was going: before the hit with a blast, at it without
+	vec3_t              push;       // the blast that tore it, at GIBS_BLAST_SPEED; 0 without one
+	vec3_t              forward;    // the frame of the body: where it looked...
+	vec3_t              right;      // ...and what is across it
+	float               yaw;
+	float               height;     // how tall it stands: 56 standing, 24 crouched
+	float               lying;      // -1 for a body on its back, 1 on its face, 0 when it does not lie
+	qboolean            blast;      // a blast tore it: push is one
+	qboolean            crouched;
+	qboolean            frozen;     // a frozen body, thawed by the gibbing
+	int                 frozenClient;   // whose: -1 when that is not to be known
+	const snapshot_t*   snap;       // the snapshot the gibbing came with
+} gibsBurst_t;
+
+qboolean GibsBurst(vec3_t playerOrigin, const entityState_t* es, qboolean frozen, gibsBurst_t* burst);
 void CG_LaunchGibs(vec3_t playerOrigin, const entityState_t* es, qboolean frozen);
 void CG_GibsBodiesLeaving(const snapshot_t* snap);
 void CG_GibsShockwave(const vec3_t blast, const vec3_t dir, int weapon);
@@ -3475,7 +3499,12 @@ void CG_AddBloodPuff(localEntity_t* le);
 void CG_FragmentBounceMark(localEntity_t* le, trace_t* trace);
 void CG_GibsBounceMark(localEntity_t* le, trace_t* trace);
 
-void CG_Bleed(vec3_t origin, int entityNum);
+void CG_Bleed(vec3_t origin, const vec3_t dir, int entityNum, int weapon);
+// whether the entity is a frozen player: ice, and no blood comes out of it
+qboolean CG_FrozenBody(int entityNum);
+// which blood the settings of the player ask for, for the script of a hit: 0
+// the mod's, 1 the old one, 2 the mod's without picmip, 3 the alternative one
+int CG_BloodStyle(void);
 void CG_GetBloodColor(vec4_t color);
 
 localEntity_t* CG_MakeExplosion(vec3_t origin, vec3_t dir,

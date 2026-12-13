@@ -1,2 +1,3 @@
-14.12.2026 be v1.11d4
+14.12.2026 be v1.11d5
 + cg_newGibs 2 - Quake Live's Electro Gib
++ Autoscan demos in Demo browser (ui_demoScan 2)

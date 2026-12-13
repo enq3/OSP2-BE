@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // be a valid snapshot this frame
 
 #include "cg_local.h"
+#include "fx.h"
 #include "../qcommon/qcommon.h"
 #include "superhud/superhud.h"
 #include "chatWindow/be_chatwindow.h"
@@ -1181,6 +1182,7 @@ static void CG_MapRestart(void)
 	}
 
 	CG_InitLocalEntities();
+	FX_Reset();
 	CG_InitMarkPolys();
 	CG_ClearParticles();
 	CG_BEAdminCmd_Clear();

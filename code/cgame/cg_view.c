@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_view.c -- setup all the parameters (position, angle, etc)
 // for a 3D rendering
 #include "cg_local.h"
+#include "fx.h"
 
 
 /*
@@ -1057,6 +1058,9 @@ static int CG_CalcViewValues(void)
 		CG_OffsetFirstPersonView();
 	}
 
+	// what the vibrate command of the effect scripts does to the view
+	FX_VibrateView(1.0f, cg.refdef.vieworg, cg.refdefViewAngles);
+
 	// position eye reletive to origin
 	AnglesToAxis(cg.refdefViewAngles, cg.refdef.viewaxis);
 
@@ -2001,6 +2005,9 @@ void CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoP
 	// clear all the render lists
 	trap_R_ClearScene();
 
+	// a new frame for the scripted effects
+	FX_FrameBegin(cg.time);
+
 	// set up cg.snap and possibly cg.nextSnap
 	CG_ProcessSnapshots();
 
@@ -2014,6 +2021,8 @@ void CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoP
 	// we can draw is the information screen
 	if (!cg.snap || (cg.snap->snapFlags & SNAPFLAG_NOT_ACTIVE))
 	{
+		// no scene: close the frame of the effects all the same
+		FX_FrameEnd();
 		CG_KillcamTeamsLeave();
 		CG_DrawInformation();
 		return;
@@ -2074,6 +2083,7 @@ void CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoP
 	if (!cg.hyperspace)
 	{
 		CG_SnowFrameStart();          /* the projectiles are kept for the snow of this frame */
+		FX_FrameRun();                /* the scripted effects that live already: the view is known now */
 		CG_AddPacketEntities();         /* after calcViewValues, so predicted player state is correct */
 		CG_AddPredictedMissiles();
 		CG_AddMarks();
@@ -2117,6 +2127,9 @@ void CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoP
 	{
 		CG_AddViewWeapon(&cg.predictedPlayerState);
 	}
+
+	// the frame of the scripted effects is over: what was born in it is drawn
+	FX_FrameEnd();
 
 	// add buffered sounds
 	CG_PlayBufferedSounds();
